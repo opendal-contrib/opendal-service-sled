@@ -1,12 +1,25 @@
-# Apache OpenDAL™ sled Service
+# opendal-service-sled
 
 [![CI](https://github.com/opendal-contrib/opendal-service-sled/actions/workflows/ci.yml/badge.svg)](https://github.com/opendal-contrib/opendal-service-sled/actions/workflows/ci.yml)
+[![crates.io](https://img.shields.io/crates/v/opendal-service-sled.svg)](https://crates.io/crates/opendal-service-sled)
+[![docs.rs](https://docs.rs/opendal-service-sled/badge.svg)](https://docs.rs/opendal-service-sled)
 [![License](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](https://github.com/opendal-contrib/opendal-service-sled/blob/main/LICENSE)
 
-> **Note:** This project is maintained by the Apache OpenDAL™ PMC as a community-supported out-of-tree component under `opendal-contrib`. It is developed and released independently outside the Apache Software Foundation (ASF) release process. Apache OpenDAL, OpenDAL, and Apache are trademarks of the Apache Software Foundation.
+`opendal-service-sled` is an independently developed and released,
+community-maintained storage service for Apache OpenDAL™. It provides an
+embedded key-value backend backed by `sled` and is maintained outside the Apache
+Software Foundation (ASF) under the `opendal-contrib` organization.
 
-`opendal-service-sled` provides an embedded key-value storage backend backed by `sled`
-for applications built with Apache OpenDAL™.
+This project is derived from the Apache OpenDAL sled service. The Apache OpenDAL PMC does not maintain, audit, endorse, provide user support, or handle security/CVE reports for this project.
+
+Apache OpenDAL, OpenDAL, and Apache are trademarks of the Apache Software
+Foundation.
+
+## Compatibility
+
+| `opendal-service-sled` | `opendal-core` | MSRV |
+| --- | --- | --- |
+| 0.60.0 | 0.60.0 | 1.95 |
 
 ## Configuration
 
@@ -42,24 +55,36 @@ cargo add opendal-core opendal-service-sled
 Pass a configured service builder to `Operator::new`:
 
 ```rust
-use opendal_core::{Operator, OperatorRegistry, Result};
-use opendal_service_sled::{register_sled_service, Sled};
+use opendal_core::{Operator, Result};
+use opendal_service_sled::Sled;
 
 fn build_operator(builder: Sled) -> Result<Operator> {
     Operator::new(builder)
 }
+```
 
-fn register_for_uri() {
+`Operator::new` does not require registry setup. For scheme-driven construction
+with `Operator::from_uri` or `Operator::via_iter`, register the `sled` scheme on
+the process-wide `OperatorRegistry` before building an operator:
+
+```rust
+use opendal_core::{Operator, OperatorRegistry, Result};
+use opendal_service_sled::{SLED_SCHEME, register_sled_service};
+
+fn build_from_scheme() -> Result<Operator> {
     register_sled_service(OperatorRegistry::get());
+    Operator::via_iter(SLED_SCHEME, [
+        ("datadir".to_string(), "/tmp/opendal/sled".to_string()),
+        ("tree".to_string(), "sled-tree".to_string()),
+    ])
 }
 ```
 
-`register_for_uri` is only needed for scheme-driven construction through
-`Operator::from_uri` or `Operator::via_iter`.
-
-Services that send HTTP requests also require an HTTP transport in
-`OperationContext`. See the
-[`opendal-core` composition example](https://crates.io/crates/opendal-core).
+Scheme-driven configuration also accepts a URI such as
+`sled:///tmp/opendal/sled?tree=sled-tree`, with optional `root` set as a query
+option. Services that send HTTP requests also require an HTTP transport in
+`OperationContext`. See the [`opendal-core` crate](https://crates.io/crates/opendal-core)
+for composition details.
 
 ## Testing
 
@@ -90,13 +115,13 @@ disposable database subdirectory inside the configured `OPENDAL_SLED_DATADIR`
 directory and removes it on completion, so any existing store at that path stays
 unchanged. The script then removes only the temporary directories it created.
 The CI workflow runs the same script on Rust 1.95 and stable in addition to
-`cargo test`.
+`cargo test`, and checks the packaged crate archive on stable.
 
 ## Documentation
 
-- [Service configuration and examples](https://opendal.apache.org/services/sled)
 - [Rust API documentation](https://docs.rs/opendal-service-sled)
-- [Apache OpenDAL documentation](https://opendal.apache.org/docs/)
+- [Crate on crates.io](https://crates.io/crates/opendal-service-sled)
+- [`opendal-core` Rust API documentation](https://docs.rs/opendal-core)
 
 ## License
 
