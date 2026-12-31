@@ -28,6 +28,7 @@ use opendal_core::ErrorKind;
 use opendal_core::Operator;
 use opendal_core::OperatorRegistry;
 use opendal_core::Result;
+use opendal_core::raw::normalize_root;
 use opendal_service_sled::SLED_SCHEME;
 use opendal_service_sled::SledConfig;
 use opendal_service_sled::register_sled_service;
@@ -45,15 +46,6 @@ fn config_from_env() -> Vec<(String, String)> {
     }
 
     config
-}
-
-fn normalized_root(root: Option<&str>) -> String {
-    let trimmed = root.unwrap_or_default().trim_matches('/');
-    if trimmed.is_empty() {
-        "/".to_string()
-    } else {
-        format!("/{trimmed}/")
-    }
 }
 
 fn unique_suffix() -> String {
@@ -140,7 +132,10 @@ async fn env_configured_setup_roundtrip_and_tree_isolation() -> Result<()> {
 
     let op = Operator::via_iter(SLED_SCHEME, config_pairs.clone())?;
     assert_eq!(op.info().scheme(), SLED_SCHEME);
-    assert_eq!(op.info().root(), normalized_root(root.as_deref()));
+    assert_eq!(
+        op.info().root(),
+        normalize_root(root.as_deref().unwrap_or_default())
+    );
     assert!(Path::new(&datadir).is_dir());
 
     let namespace = format!("opendal-sled-env-{}", unique_suffix());
