@@ -17,7 +17,12 @@
 set -euo pipefail
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+if [[ -n "${TMPDIR:-}" && "${TMPDIR}" != /* ]]; then
+  TMPDIR="$(cd "$TMPDIR" && pwd)"
+  export TMPDIR
+fi
 tmp_dir="$(mktemp -d "${TMPDIR:-/tmp}/opendal-sled-test.XXXXXX")"
+tmp_dir="$(cd "$tmp_dir" && pwd)"
 trap 'rm -rf "$tmp_dir"' EXIT
 
 cd "$repo_root"

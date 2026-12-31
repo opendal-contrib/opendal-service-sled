@@ -16,7 +16,9 @@
 // under the License.
 
 use std::env;
+use std::fs;
 use std::path::Path;
+use std::path::PathBuf;
 use std::time::SystemTime;
 use std::time::UNIX_EPOCH;
 
@@ -54,12 +56,50 @@ fn normalized_root(root: Option<&str>) -> String {
     }
 }
 
-fn unique_namespace() -> String {
+fn unique_suffix() -> String {
     let nanos = SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .expect("system clock must be after the Unix epoch")
         .as_nanos();
-    format!("opendal-sled-env-{}-{nanos}", std::process::id())
+    format!("{}-{nanos}", std::process::id())
+}
+
+struct IsolatedDatabase {
+    path: PathBuf,
+}
+
+impl IsolatedDatabase {
+    fn under(base: &str) -> Self {
+        let base = PathBuf::from(base);
+        let base = if base.is_absolute() {
+            base
+        } else {
+            env::current_dir()
+                .expect("get current directory")
+                .join(base)
+        };
+        assert!(
+            base.is_dir(),
+            "OPENDAL_SLED_DATADIR must be an existing directory: {}",
+            base.display()
+        );
+
+        let path = base.join(format!("opendal-sled-env-{}", unique_suffix()));
+        fs::create_dir(&path).expect("create isolated sled database directory");
+        Self { path }
+    }
+
+    fn path_str(&self) -> &str {
+        self.path
+            .to_str()
+            .expect("isolated database path must be valid UTF-8")
+    }
+}
+
+impl Drop for IsolatedDatabase {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.path);
+    }
 }
 
 #[tokio::test]
@@ -67,10 +107,31 @@ fn unique_namespace() -> String {
 async fn env_configured_setup_roundtrip_and_tree_isolation() -> Result<()> {
     register_sled_service(OperatorRegistry::get());
 
-    let config_pairs = config_from_env();
-    let datadir = env::var("OPENDAL_SLED_DATADIR").expect("OPENDAL_SLED_DATADIR must be set");
+    let env_pairs = config_from_env();
+    let configured = SledConfig::from_iter(env_pairs.clone())?;
+    let configured_datadir =
+        env::var("OPENDAL_SLED_DATADIR").expect("OPENDAL_SLED_DATADIR must be set");
     let root = env::var("OPENDAL_SLED_ROOT").ok();
     let tree = env::var("OPENDAL_SLED_TREE").ok();
+    assert_eq!(
+        configured.datadir.as_deref(),
+        Some(configured_datadir.as_str())
+    );
+    assert_eq!(configured.root, root);
+    assert_eq!(configured.tree, tree);
+
+    let isolated = IsolatedDatabase::under(&configured_datadir);
+    let datadir = isolated.path_str().to_string();
+    let config_pairs: Vec<(String, String)> = env_pairs
+        .into_iter()
+        .map(|(key, value)| {
+            if key == "datadir" {
+                (key, datadir.clone())
+            } else {
+                (key, value)
+            }
+        })
+        .collect();
 
     let config = SledConfig::from_iter(config_pairs.clone())?;
     assert_eq!(config.datadir.as_deref(), Some(datadir.as_str()));
@@ -80,12 +141,9 @@ async fn env_configured_setup_roundtrip_and_tree_isolation() -> Result<()> {
     let op = Operator::via_iter(SLED_SCHEME, config_pairs.clone())?;
     assert_eq!(op.info().scheme(), SLED_SCHEME);
     assert_eq!(op.info().root(), normalized_root(root.as_deref()));
-    assert!(
-        Path::new(&datadir).is_dir(),
-        "sled datadir was not created: {datadir}"
-    );
+    assert!(Path::new(&datadir).is_dir());
 
-    let namespace = unique_namespace();
+    let namespace = format!("opendal-sled-env-{}", unique_suffix());
     let prefix = format!("{namespace}/");
     let object = format!("{namespace}/object.bin");
     let content = format!("sled configured through the environment: {namespace}").into_bytes();
@@ -125,6 +183,11 @@ async fn env_configured_setup_roundtrip_and_tree_isolation() -> Result<()> {
         ErrorKind::NotFound
     );
     assert!(cleanup.list_with(&prefix).await?.is_empty());
+    drop(cleanup);
+
+    let isolated_path = isolated.path.clone();
+    drop(isolated);
+    assert!(!isolated_path.exists(), "isolated database was not removed");
 
     Ok(())
 }

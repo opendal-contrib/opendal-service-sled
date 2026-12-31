@@ -84,9 +84,13 @@ with:
 ./scripts/test-sled.sh
 ```
 
-The script maps the variables to operator options, runs both setups, and
-removes only the temporary directories it created. The CI workflow runs the
-same script on Rust 1.95 and stable in addition to `cargo test`.
+The script creates fresh temporary base directories, maps the variables to
+operator options, and runs both setups. The test itself creates a unique
+disposable database subdirectory inside the configured `OPENDAL_SLED_DATADIR`
+directory and removes it on completion, so any existing store at that path stays
+unchanged. The script then removes only the temporary directories it created.
+The CI workflow runs the same script on Rust 1.95 and stable in addition to
+`cargo test`.
 
 ## Documentation
 
