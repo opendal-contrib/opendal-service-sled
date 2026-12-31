@@ -456,4 +456,93 @@ mod tests {
 
         Ok(())
     }
+
+    #[tokio::test]
+    async fn test_default_and_named_tree_setups_are_isolated() -> Result<()> {
+        let dir = TempDir::new("tree-setups");
+        let datadir = dir.path_str().to_string();
+
+        let default_op = Operator::from_iter::<SledBuilder>([
+            ("datadir".to_string(), datadir.clone()),
+            ("root".to_string(), "/".to_string()),
+        ])?;
+        default_op.write("shared.txt", "default tree").await?;
+        default_op.write("default-only.txt", "default").await?;
+        assert_eq!(
+            default_op.read("shared.txt").await?.to_vec(),
+            b"default tree"
+        );
+        drop(default_op);
+
+        let named_op = Operator::from_iter::<SledBuilder>([
+            ("datadir".to_string(), datadir.clone()),
+            ("root".to_string(), "/".to_string()),
+            ("tree".to_string(), "sled-tree".to_string()),
+        ])?;
+        assert_eq!(
+            named_op.stat("shared.txt").await.unwrap_err().kind(),
+            ErrorKind::NotFound
+        );
+        assert!(named_op.list_with("/").await?.is_empty());
+        named_op.write("shared.txt", "named tree").await?;
+        named_op.write("named-only.txt", "named").await?;
+        assert_eq!(named_op.read("shared.txt").await?.to_vec(), b"named tree");
+        drop(named_op);
+
+        {
+            let db = sled::open(&datadir).expect("reopen sled database");
+            let named = db.open_tree("sled-tree").expect("open named tree");
+            assert_eq!(db.len(), 2);
+            assert_eq!(named.len(), 2);
+        }
+
+        let default_op = Operator::from_iter::<SledBuilder>([
+            ("datadir".to_string(), datadir.clone()),
+            ("root".to_string(), "/".to_string()),
+        ])?;
+        assert_eq!(
+            default_op.read("shared.txt").await?.to_vec(),
+            b"default tree"
+        );
+        assert_eq!(
+            default_op.read("default-only.txt").await?.to_vec(),
+            b"default"
+        );
+        assert_eq!(
+            default_op.stat("named-only.txt").await.unwrap_err().kind(),
+            ErrorKind::NotFound
+        );
+        let entries = default_op.list_with("/").recursive(true).await?;
+        let mut paths: Vec<String> = entries
+            .iter()
+            .map(|entry| entry.path().to_string())
+            .collect();
+        paths.sort();
+        assert_eq!(paths, ["default-only.txt", "shared.txt"]);
+        default_op.delete("shared.txt").await?;
+        drop(default_op);
+
+        let named_op = Operator::from_iter::<SledBuilder>([
+            ("datadir".to_string(), datadir.clone()),
+            ("root".to_string(), "/".to_string()),
+            ("tree".to_string(), "sled-tree".to_string()),
+        ])?;
+        assert_eq!(named_op.read("shared.txt").await?.to_vec(), b"named tree");
+        assert_eq!(named_op.read("named-only.txt").await?.to_vec(), b"named");
+        assert_eq!(
+            named_op.stat("default-only.txt").await.unwrap_err().kind(),
+            ErrorKind::NotFound
+        );
+        let entries = named_op.list_with("/").recursive(true).await?;
+        let mut paths: Vec<String> = entries
+            .iter()
+            .map(|entry| entry.path().to_string())
+            .collect();
+        paths.sort();
+        assert_eq!(paths, ["named-only.txt", "shared.txt"]);
+        named_op.delete("shared.txt").await?;
+        drop(named_op);
+
+        Ok(())
+    }
 }

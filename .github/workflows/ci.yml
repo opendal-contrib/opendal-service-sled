@@ -56,8 +56,11 @@ jobs:
       - name: Clippy
         run: cargo clippy --all-targets -- -D warnings
 
-      - name: Unit and doc tests
+      - name: Unit, integration, and doc tests
         run: cargo test
+
+      - name: Historical default and named tree setups
+        run: ./scripts/test-sled.sh
 
       - name: Check rustdoc
         if: matrix.toolchain == 'stable'
