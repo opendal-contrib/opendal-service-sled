@@ -1,1 +1,13 @@
-../../../NOTICE
+Apache OpenDAL
+Copyright 2023-2026 The Apache Software Foundation
+
+This product includes software developed at
+The Apache Software Foundation (http://www.apache.org/).
+
+opendal-service-sled is a community-maintained project derived from the Apache
+OpenDAL sled service. It is independently developed and released outside the
+Apache Software Foundation and is not an Apache Software Foundation release.
+The Apache OpenDAL PMC does not maintain, audit, endorse, provide user support, or handle security/CVE reports for this project.
+
+Apache OpenDAL, OpenDAL, and Apache are trademarks of the Apache Software
+Foundation.

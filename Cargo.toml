@@ -16,10 +16,13 @@
 description = "Community-supported sled service implementation for Apache OpenDAL"
 name = "opendal-service-sled"
 readme = "README.md"
+documentation = "https://docs.rs/opendal-service-sled"
 
 edition = "2024"
 homepage = "https://github.com/opendal-contrib/opendal-service-sled"
+keywords = ["opendal", "sled", "storage", "key-value", "embedded"]
 license = "Apache-2.0"
+categories = ["database-implementations", "filesystem"]
 repository = "https://github.com/opendal-contrib/opendal-service-sled"
 rust-version = "1.95"
 version = "0.60.0"
