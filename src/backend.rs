@@ -194,28 +194,44 @@ impl Service for SledBackend {
         }
     }
     fn read(&self, _ctx: &OperationContext, path: &str, args: OpRead) -> Result<Self::Reader> {
-        Ok(oio::StreamReader::new(SledReader::new(
-            self.clone(),
-            path,
-            args,
-        )))
+        let output: oio::StreamReader<SledReader> = {
+            Ok(oio::StreamReader::new(SledReader::new(
+                self.clone(),
+                path,
+                args,
+            )))
+        }?;
+
+        Ok(output)
     }
 
     fn write(&self, _ctx: &OperationContext, path: &str, _: OpWrite) -> Result<Self::Writer> {
-        let p = build_absolute_path(&self.root, path);
-        let writer = SledWriter::new(self.core.clone(), p);
-        Ok(writer)
+        let output: SledWriter = {
+            let p = build_absolute_path(&self.root, path);
+            let writer = SledWriter::new(self.core.clone(), p);
+            Ok(writer)
+        }?;
+
+        Ok(output)
     }
 
     fn delete(&self, _ctx: &OperationContext) -> Result<Self::Deleter> {
-        let deleter = SledDeleter::new(self.core.clone(), self.root.clone());
-        Ok(oio::OneShotDeleter::new(deleter))
+        let output: oio::OneShotDeleter<SledDeleter> = {
+            let deleter = SledDeleter::new(self.core.clone(), self.root.clone());
+            Ok(oio::OneShotDeleter::new(deleter))
+        }?;
+
+        Ok(output)
     }
 
     fn list(&self, _ctx: &OperationContext, path: &str, args: OpList) -> Result<Self::Lister> {
-        let p = build_absolute_path(&self.root, path);
-        let lister = SledLister::new(self.core.clone(), self.root.clone(), p)?;
-        Ok(oio::HierarchyLister::new(lister, path, args.recursive()))
+        let output: oio::HierarchyLister<SledLister> = {
+            let p = build_absolute_path(&self.root, path);
+            let lister = SledLister::new(self.core.clone(), self.root.clone(), p)?;
+            Ok(oio::HierarchyLister::new(lister, path, args.recursive()))
+        }?;
+
+        Ok(output)
     }
 
     fn copy(
@@ -300,7 +316,7 @@ mod tests {
             } else {
                 builder.root(root)
             };
-            let op = Operator::new(builder)?;
+            let op = Operator::new(builder)?.layer(layers::SimulateLayer::default());
 
             op.create_dir("/").await?;
 
@@ -363,8 +379,9 @@ mod tests {
             } else {
                 builder.root(root)
             };
-            let op =
-                Operator::new(builder)?.with_fallbacks(Fallbacks::default().with_dir_stat(false));
+            let srv: Servicer = Arc::new(builder.build()?);
+            let op = Operator::from_parts(OperationContext::default(), srv)
+                .layer(layers::SimulateLayer::default().with_stat_dir(false));
 
             op.create_dir("a/").await?;
             assert_eq!(op.stat("a/").await?.mode(), EntryMode::DIR, "root {root}");
